@@ -1,5 +1,4 @@
-This is a app made by me that can manage your audios it is coded in python and from my testing is pretty relyable if there is any problems with your expirience report them to the emain :
-uhraltuhr@outlook.de hope this is a helping thing for your computer
+This is a app made by me that can manage your audios it is coded in python and from my testing is pretty relyable if there is any problems with your expirience report them to the 
 also you can make a link to the start.bat file in the download and name it whatever you want and then you dont have to search for start.bat but then for your name if you want you can give it a custom icon too
 
 post note 1.
