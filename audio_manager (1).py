@@ -1,9 +1,9 @@
-# Audio Management Suite
-# ======================
+# Sound Manager
+# ==============
 # A system-level audio controller built with PyQt6 and pycaw.
 #
 # Project Structure:
-#   YourProject/
+#   Sound Manager/
 #   └── audio_manager.py  <-- this file
 #
 # Dependencies: run in CMD:
@@ -18,12 +18,13 @@ from pathlib import Path
 # ── Dependency bootstrap ──────────────────────────────────────────────────────
 # Installs any missing package automatically on first run.
 REQUIRED = {
-    "comtypes":  "comtypes",
-    "pycaw":     "pycaw",
-    "psutil":    "psutil",
-    "PyQt6":     "PyQt6",
+    "comtypes": "comtypes",
+    "pycaw": "pycaw",
+    "psutil": "psutil",
+    "PyQt6": "PyQt6",
     "sounddevice": "sounddevice",
     "winappaudiorouter": "winappaudiorouter",
+    "pywin32": "pywin32",
 }
 
 
@@ -33,6 +34,7 @@ def _python_cmd() -> list[str]:
         return ["py", "-3"]
     return [sys.executable]
 
+
 _missing = []
 for module, pkg in REQUIRED.items():
     try:
@@ -41,11 +43,11 @@ for module, pkg in REQUIRED.items():
         _missing.append(pkg)
 
 if _missing:
-    print(f"[Audio Suite] Installing missing packages: {', '.join(_missing)}")
+    print(f"[Sound Manager] Installing missing packages: {', '.join(_missing)}")
     subprocess.check_call(
         _python_cmd() + ["-m", "pip", "install", "--quiet"] + _missing
     )
-    print("[Audio Suite] Packages installed — continuing startup...")
+    print("[Sound Manager] Packages installed — continuing startup...")
 
 # ── Standard imports (safe after bootstrap) ───────────────────────────────────
 import math
@@ -55,11 +57,12 @@ from ctypes import cast, POINTER
 try:
     import comtypes
     from comtypes import CLSCTX_ALL
+
     # CoInitialize / CoUninitialize live on the module itself
-    CoInitialize   = comtypes.CoInitialize
+    CoInitialize = comtypes.CoInitialize
     CoUninitialize = comtypes.CoUninitialize
 except ImportError as e:
-    print(f"[Audio Suite] FATAL: comtypes could not be imported after install attempt.\n"
+    print(f"[Sound Manager] FATAL: comtypes could not be imported after install attempt.\n"
           f"  Run manually: {' '.join(_python_cmd())} -m pip install comtypes\n  Error: {e}")
     sys.exit(1)
 
@@ -72,14 +75,14 @@ try:
         ERole,
     )
 except ImportError as e:
-    print(f"[Audio Suite] FATAL: pycaw could not be imported.\n"
+    print(f"[Sound Manager] FATAL: pycaw could not be imported.\n"
           f"  Run manually: {' '.join(_python_cmd())} -m pip install pycaw\n  Error: {e}")
     sys.exit(1)
 
 try:
     import winappaudiorouter as war
 except ImportError as e:
-    print(f"[Audio Suite] FATAL: winappaudiorouter could not be imported.\n"
+    print(f"[Sound Manager] FATAL: winappaudiorouter could not be imported.\n"
           f"  Run manually: {' '.join(_python_cmd())} -m pip install winappaudiorouter\n  Error: {e}")
     sys.exit(1)
 
@@ -102,21 +105,21 @@ from PyQt6.QtGui import (
 # COLOUR PALETTE
 # ──────────────────────────────────────────────────────────────────────────────
 C = {
-    "bg":           "#0d0f14",
-    "surface":      "#141720",
-    "surface2":     "#1c2030",
-    "border":       "#252a3a",
-    "accent":       "#4f8ef7",
-    "accent_dim":   "#2a4a8a",
-    "accent2":      "#7c3aed",
-    "green":        "#22c55e",
-    "red":          "#ef4444",
-    "amber":        "#f59e0b",
-    "text":         "#e2e8f0",
-    "text_dim":     "#64748b",
-    "text_muted":   "#334155",
-    "slider_bg":    "#1e2535",
-    "slider_fill":  "#4f8ef7",
+    "bg": "#0d0f14",
+    "surface": "#141720",
+    "surface2": "#1c2030",
+    "border": "#252a3a",
+    "accent": "#4f8ef7",
+    "accent_dim": "#2a4a8a",
+    "accent2": "#7c3aed",
+    "green": "#22c55e",
+    "red": "#ef4444",
+    "amber": "#f59e0b",
+    "text": "#e2e8f0",
+    "text_dim": "#64748b",
+    "text_muted": "#334155",
+    "slider_bg": "#1e2535",
+    "slider_fill": "#4f8ef7",
 }
 
 DARK_STYLE = f"""
@@ -355,14 +358,15 @@ QListWidget::item:selected {{
 }}
 """
 
+
 # ──────────────────────────────────────────────────────────────────────────────
 # AUDIO WORKER  (runs in background thread)
 # ──────────────────────────────────────────────────────────────────────────────
 class AudioWorker(QThread):
     """Polls pycaw every second and emits updated session/device data."""
 
-    sessions_updated = pyqtSignal(list)   # list[dict]
-    devices_updated  = pyqtSignal(list, list)  # outputs, inputs
+    sessions_updated = pyqtSignal(list)  # list[dict]
+    devices_updated = pyqtSignal(list, list)  # outputs, inputs
     input_apps_updated = pyqtSignal(list)  # list[dict]
 
     def __init__(self):
@@ -370,18 +374,42 @@ class AudioWorker(QThread):
         self._running = True
 
     def run(self):
-        CoInitialize()
+        print("[Audio Worker] Thread started")
         try:
+            CoInitialize()
+            print("[Audio Worker] COM initialized")
+        except Exception as e:
+            print(f"[Audio Worker] Error initializing COM: {e}")
+
+        try:
+            iteration = 0
             while self._running:
-                sessions = self._get_sessions()
-                outputs, inputs = self._get_devices()
-                input_apps = self._get_input_apps()
-                self.sessions_updated.emit(sessions)
-                self.devices_updated.emit(outputs, inputs)
-                self.input_apps_updated.emit(input_apps)
+                iteration += 1
+                print(f"\n[Audio Worker] === Poll iteration {iteration} ===")
+
+                try:
+                    sessions = self._get_sessions()
+                    outputs, inputs = self._get_devices()
+                    input_apps = self._get_input_apps()
+
+                    self.sessions_updated.emit(sessions)
+                    self.devices_updated.emit(outputs, inputs)
+                    self.input_apps_updated.emit(input_apps)
+
+                    print(
+                        f"[Audio Worker] Emitted: {len(sessions)} sessions, {len(outputs)} outputs, {len(inputs)} inputs, {len(input_apps)} input apps")
+                except Exception as e:
+                    print(f"[Audio Worker] Error in poll iteration: {e}")
+                    import traceback
+                    traceback.print_exc()
+
                 self.msleep(1200)
         finally:
-            CoUninitialize()
+            try:
+                CoUninitialize()
+                print("[Audio Worker] COM uninitialized")
+            except Exception as e:
+                print(f"[Audio Worker] Error uninitializing COM: {e}")
 
     def stop(self):
         self._running = False
@@ -389,33 +417,116 @@ class AudioWorker(QThread):
 
     # ── helpers ──────────────────────────────────────────────────────────────
     @staticmethod
+    def _get_enriched_name(process_obj) -> str:
+        """Get a better display name for processes like javaw, conhost, etc."""
+        base_name = process_obj.name().replace(".exe", "")
+
+        try:
+            # Get command line
+            cmd_line = ""
+            try:
+                cmd_line = " ".join(process_obj.cmdline())
+            except:
+                pass
+
+            # ═══ Minecraft detection (Java) ═══
+            if base_name.lower() == "javaw":
+                # Look for .minecraft folder in command line
+                if ".minecraft" in cmd_line:
+                    # Try to extract version from path like: .minecraft\versions\1.20.1\
+                    import re
+                    match = re.search(r'\.minecraft[\\\/]versions[\\\/]([^\\\/]+)', cmd_line)
+                    if match:
+                        version = match.group(1)
+                        print(f"[Audio Worker] Detected Minecraft version {version} from path")
+                        return f"javaw / Minecraft [{version}]"
+
+                    # Fallback: try window title
+                    try:
+                        import win32gui
+                        import win32process
+
+                        def find_window(hwnd, pids):
+                            try:
+                                _, pid = win32process.GetWindowThreadProcessId(hwnd)
+                                if pid == process_obj.pid:
+                                    title = win32gui.GetWindowText(hwnd)
+                                    if "minecraft" in title.lower() or "★" in title:
+                                        pids.append(title)
+                            except:
+                                pass
+                            return True
+
+                        titles = []
+                        win32gui.EnumWindows(find_window, titles)
+                        if titles:
+                            title = titles[0]
+                            # Extract version like "Minecraft* 1.20.1"
+                            ver_match = re.search(r'(\d+\.\d+(?:\.\d+)?)', title)
+                            if ver_match:
+                                version = ver_match.group(1)
+                                print(f"[Audio Worker] Detected Minecraft version {version} from window title")
+                                return f"javaw / Minecraft [{version}]"
+                    except Exception as e:
+                        print(f"[Audio Worker] Could not get Minecraft version from window: {e}")
+
+                    print(f"[Audio Worker] Detected Minecraft but version unknown")
+                    return "javaw / Minecraft [unknown]"
+
+        except Exception as e:
+            print(f"[Audio Worker] Error enriching name for {base_name}: {e}")
+
+        return base_name
+
+    @staticmethod
     def _get_sessions() -> list:
         results = []
         try:
             sessions = AudioUtilities.GetAllSessions()
+            print(f"[Audio Worker] Found {len(sessions)} total sessions")
+
             for s in sessions:
-                if s.Process is None:
-                    continue
                 try:
+                    if s.Process is None:
+                        print(f"[Audio Worker] Skipping session with no process")
+                        continue
+
+                    pid = s.Process.pid
+                    name = AudioWorker._get_enriched_name(s.Process)
+                    print(f"[Audio Worker] Processing session: {name} (PID {pid})")
+
                     try:
-                        routed = war.get_app_output_device(process_id=s.Process.pid)
-                    except Exception:
+                        routed = war.get_app_output_device(process_id=pid)
+                    except Exception as e:
+                        print(f"[Audio Worker] Could not get routed device for {name}: {e}")
                         routed = {}
-                    vol_iface = s._ctl.QueryInterface(ISimpleAudioVolume)
-                    vol  = vol_iface.GetMasterVolume()
-                    mute = vol_iface.GetMute()
-                    results.append({
-                        "pid":     s.Process.pid,
-                        "name":    s.Process.name().replace(".exe", ""),
-                        "volume":  round(vol * 100),
-                        "muted":   bool(mute),
-                        "routed_device_name": routed.get(s.Process.pid) if routed else None,
-                        "session": s,
-                    })
-                except Exception:
-                    pass
-        except Exception:
-            pass
+
+                    try:
+                        vol_iface = s._ctl.QueryInterface(ISimpleAudioVolume)
+                        vol = vol_iface.GetMasterVolume()
+                        mute = vol_iface.GetMute()
+
+                        results.append({
+                            "pid": pid,
+                            "name": name,
+                            "volume": round(vol * 100),
+                            "muted": bool(mute),
+                            "routed_device_name": routed.get(pid) if routed else None,
+                            "session": s,
+                        })
+                        print(f"[Audio Worker] ✓ Added {name} to results")
+                    except Exception as e:
+                        print(f"[Audio Worker] Error querying audio volume for {name}: {e}")
+
+                except Exception as e:
+                    print(f"[Audio Worker] Error processing session: {e}")
+
+        except Exception as e:
+            print(f"[Audio Worker] FATAL ERROR getting sessions: {e}")
+            import traceback
+            traceback.print_exc()
+
+        print(f"[Audio Worker] Returning {len(results)} sessions")
         return results
 
     @staticmethod
@@ -424,13 +535,17 @@ class AudioWorker(QThread):
         try:
             for dev in war.list_output_devices():
                 outputs.append({"id": dev.id, "name": dev.name})
-        except Exception:
-            pass
+            print(f"[Audio Worker] Found {len(outputs)} output devices")
+        except Exception as e:
+            print(f"[Audio Worker] Error listing output devices: {e}")
+
         try:
             for dev in war.list_input_devices():
                 inputs.append({"id": dev.id, "name": dev.name})
-        except Exception:
-            pass
+            print(f"[Audio Worker] Found {len(inputs)} input devices")
+        except Exception as e:
+            print(f"[Audio Worker] Error listing input devices: {e}")
+
         return outputs, inputs
 
     @staticmethod
@@ -438,7 +553,9 @@ class AudioWorker(QThread):
         results = []
         try:
             routed_by_pid = {}
+            sessions_found = 0
             for session in war.list_input_sessions():
+                sessions_found += 1
                 pid = getattr(session, "process_id", 0) or 0
                 process_name = getattr(session, "process_name", None)
                 if pid <= 0 or not process_name:
@@ -446,7 +563,8 @@ class AudioWorker(QThread):
                 if pid not in routed_by_pid:
                     try:
                         routed_by_pid[pid] = war.get_app_input_device(process_id=pid)
-                    except Exception:
+                    except Exception as e:
+                        print(f"[Audio Worker] Could not get input device for {process_name}: {e}")
                         routed_by_pid[pid] = {}
                 persisted = routed_by_pid[pid]
                 results.append({
@@ -457,7 +575,11 @@ class AudioWorker(QThread):
                     "active_device_name": getattr(session, "device_name", ""),
                     "routed_device_name": persisted.get(pid) if persisted else None,
                 })
-        except Exception:
+            print(f"[Audio Worker] Found {sessions_found} input sessions, {len(results)} valid apps")
+        except Exception as e:
+            print(f"[Audio Worker] Error listing input apps: {e}")
+            import traceback
+            traceback.print_exc()
             return []
 
         deduped = {}
@@ -470,17 +592,17 @@ class AudioWorker(QThread):
 # SESSION CARD
 # ──────────────────────────────────────────────────────────────────────────────
 class SessionCard(QFrame):
-    volume_changed = pyqtSignal(object, int)   # session obj, new_vol 0-100
-    mute_toggled   = pyqtSignal(object, bool)
-    route_changed  = pyqtSignal(int, object)   # pid, device_id|None
+    volume_changed = pyqtSignal(object, int)  # session obj, new_vol 0-100
+    mute_toggled = pyqtSignal(object, bool)
+    route_changed = pyqtSignal(int, object)  # pid, device_id|None
 
     def __init__(self, session_data: dict, output_devices: list, parent=None):
         super().__init__(parent)
         self.setObjectName("card")
-        self._session  = session_data["session"]
-        self._pid      = session_data["pid"]
-        self._name     = session_data["name"]
-        self._devices  = output_devices
+        self._session = session_data["session"]
+        self._pid = session_data["pid"]
+        self._name = session_data["name"]
+        self._devices = output_devices
         self._routed_device_name = session_data.get("routed_device_name")
         self._building = True
 
@@ -599,7 +721,7 @@ class SessionCard(QFrame):
         self.volume_changed.emit(self._session, val)
 
     def _on_mute(self):
-        muted = self._mute_btn.text() == "🔊"   # about to mute
+        muted = self._mute_btn.text() == "🔊"  # about to mute
         self._mute_btn.setText("🔇" if muted else "🔊")
         self.mute_toggled.emit(self._session, muted)
 
@@ -695,8 +817,10 @@ class OutputTab(QWidget):
         right.addWidget(self._refresh_btn)
 
         # splitter
-        left_w  = QWidget(); left_w.setLayout(left)
-        right_w = QWidget(); right_w.setLayout(right)
+        left_w = QWidget();
+        left_w.setLayout(left)
+        right_w = QWidget();
+        right_w.setLayout(right)
         right_w.setMaximumWidth(280)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -756,7 +880,7 @@ class OutputTab(QWidget):
     def _init_global_volume(self):
         try:
             devices = AudioUtilities.GetSpeakers()
-            iface   = devices.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
+            iface = devices.Activate(IAudioEndpointVolume._iid_, CLSCTX_ALL, None)
             self._master_vol = cast(iface, POINTER(IAudioEndpointVolume))
             vol = round(self._master_vol.GetMasterVolumeLevelScalar() * 100)
             self._global_slider.setValue(vol)
@@ -1134,7 +1258,7 @@ class StatusBar(QWidget):
 class AudioManagerWindow(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Audio Management Suite")
+        self.setWindowTitle("Sound Manager")
         self.setMinimumSize(350, 240)
         self.resize(1020, 660)
         self.setWindowFlags(
@@ -1160,7 +1284,7 @@ class AudioManagerWindow(QMainWindow):
         icon_lbl.setStyleSheet("font-size: 20px;")
         title_row.addWidget(icon_lbl)
 
-        title_lbl = QLabel("Audio Management Suite")
+        title_lbl = QLabel("Sound Manager")
         title_lbl.setStyleSheet(
             f"font-size: 16px; font-weight: 700; color: {C['text']}; margin-left: 4px;"
         )
@@ -1177,9 +1301,9 @@ class AudioManagerWindow(QMainWindow):
         # tabs
         self._tabs = QTabWidget()
         self._output_tab = OutputTab()
-        self._input_tab  = InputTab()
+        self._input_tab = InputTab()
         self._tabs.addTab(self._output_tab, "🔊  Output")
-        self._tabs.addTab(self._input_tab,  "🎤  Input")
+        self._tabs.addTab(self._input_tab, "🎤  Input")
         main_layout.addWidget(self._tabs, 1)
 
         # status bar
@@ -1228,10 +1352,13 @@ class AudioManagerWindow(QMainWindow):
 # ENTRY POINT
 # ──────────────────────────────────────────────────────────────────────────────
 def main():
+    print("[Sound Manager] Starting application...")
+
     # Request admin re-launch on Windows if not already elevated
     try:
         import ctypes
         if not ctypes.windll.shell32.IsUserAnAdmin():
+            print("[Sound Manager] Not running as admin, requesting elevation...")
             python_cmd = _python_cmd()
             executable = python_cmd[0]
             params = subprocess.list2cmdline(python_cmd[1:] + sys.argv)
@@ -1239,18 +1366,22 @@ def main():
                 None, "runas", executable, params, None, 1
             )
             sys.exit(0)
-    except Exception:
+    except Exception as e:
+        print(f"[Sound Manager] Admin check error: {e}")
         pass  # Non-Windows or already admin
 
+    print("[Sound Manager] Creating QApplication...")
     app = QApplication(sys.argv)
-    app.setApplicationName("Audio Management Suite")
+    app.setApplicationName("Sound Manager")
 
     # Qt 6 handles high-DPI by default; only set the attribute when available.
     if hasattr(Qt.ApplicationAttribute, "AA_UseHighDpiPixmaps"):
         app.setAttribute(Qt.ApplicationAttribute.AA_UseHighDpiPixmaps)
 
+    print("[Sound Manager] Creating main window...")
     window = AudioManagerWindow()
     window.show()
+    print("[Sound Manager] Window shown, entering event loop...")
     sys.exit(app.exec())
 
 
